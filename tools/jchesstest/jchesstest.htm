@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>JChess regression test</title>
+</head>
+<body>
+<div id="jchesstest"><pre class="geOutput">running...</pre></div>
+<script src="../../js/jchess.js"></script>
+<script src="jchesstest.js"></script>
+<script>
+// © 2026 Cyborg Unicorn Pty Ltd
+function JChessTestPage(strRoot_a)
+{
+	var m_strRoot = strRoot_a;
+	var m_strText = '';
+
+	function element(strSelector_a)
+	{
+		return document.querySelector('#' + m_strRoot + ' ' + strSelector_a);
+	}
+
+	function print(strLine_a)
+	{
+		m_strText += strLine_a + '\n';
+	}
+
+	this.run = function()
+	{
+		jchessTest(print);
+		element('.geOutput').textContent = m_strText;
+	};
+}
+
+window.onload = function()
+{
+	new JChessTestPage('jchesstest').run();
+};
+</script>
+</body>
+</html>
