@@ -21,7 +21,7 @@ function matchTest(fnPrint_a, intGames_a, strOnly_a, numTime_a)
 	var intChecks = 0;
 	var arrPositions;
 	var arrOpenings;
-	var objPlies = { tree: 3, alphabeta: 4, cause: 3 };
+	var objPlies = { tree: 3, alphabeta: 4, cause: 3, mate: 4 };
 	var objInstances = {};
 	var arrNames = [];
 	var intIndex;
@@ -291,6 +291,72 @@ function matchTest(fnPrint_a, intGames_a, strOnly_a, numTime_a)
 		intCount += objWave.state().intCarried;
 	}
 	check('wave: over 6 moves on one board the nonoids under the move played are carried over each time (' + intCount + ' in all) and the choice is the same as from a cold start', blnSame);
+
+	// the learned weight
+	jchessLearnedNet();
+	intCount = 0;
+	blnSame = true;
+	for (intIndex = 0; intIndex < g_arrJChessLearned.length; intIndex++)
+	{
+		intCount += g_arrJChessLearned[intIndex][2];
+		blnSame = blnSame && (g_objJChessLearned.objCounts[g_arrJChessLearned[intIndex][0]].intSeen === g_arrJChessLearned[intIndex][2]) && (g_objJChessLearned.objCounts[g_arrJChessLearned[intIndex][0]].intChosen === g_arrJChessLearned[intIndex][1]);
+	}
+	check('learned: ' + g_arrJChessLearned.length + ' patterns and ' + intCount + ' moves trained into the network in ' + g_objJChessLearned.numTrainMs + ' ms, and every count read back from its weights as given', blnSame && g_objJChessLearned.intSeen === intCount && intCount > 0);
+	objChess.reset();
+	strFen = objChess.fen();
+	objWork = new JChessWeigher(objChess);
+	check('learned: a never seen pattern is answered by the network with one it has', objWork.counts('queen|26|1|3|1').blnOwn === false && objWork.counts('queen|26|1|3|1').strFrom !== '' && objWork.counts(g_arrJChessLearned[0][0]).blnOwn === true);
+	check('learned: as an infinitesimal a higher trit outranks any weight, and equal trits go to the heavier', objWork.infinitesimal(2, objChess.moves()[0]).greaterThan(objWork.infinitesimal(1, objChess.moves()[1])) && (objWork.infinitesimal(1, 729).compare(objWork.infinitesimal(1, 0)) === ((objWork.weight(729) > objWork.weight(0)) ? 1 : ((objWork.weight(729) < objWork.weight(0)) ? -1 : 0))));
+	blnSame = true;
+	arrNames = ['learned', 'collapse-learned', 'wave-learned'];
+	for (intIndex = 0; intIndex < arrNames.length; intIndex++)
+	{
+		objWork = jchessMethodFind(arrNames[intIndex]).create(objChess);
+		objWork.start({ intPly: 0, numMegabytes: 4 }).step();
+		blnSame = blnSame && (objChess.moves().indexOf(objWork.result().intMove) >= 0) && (objChess.fen() === strFen);
+	}
+	check('learned: the player, the collapse picked by weight and the wave parted by weight each give a legal move and leave the position as it was', blnSame);
+
+	// learning from games: a watcher told of moves, the counts going up, saved, loaded and put back
+	objChess.reset();
+	objWork = g_objJChessMethods.arrWatchers[0];
+	strFen = jchessLearnedText(jchessLearnedExport());
+	intCount = g_objJChessLearned.intSeen;
+	objWork.mode('winner');
+	objWork.start();
+	objWork.move(objChess, objChess.moves()[0], { intSide: 0, strMethod: 'tree' });
+	objChess.make(objChess.moves()[0]);
+	objWork.move(objChess, objChess.moves()[0], { intSide: 1, strMethod: 'tree' });
+	blnSame = (g_objJChessLearned.intSeen === intCount);
+	objWork.end('white');
+	check('watcher: learning from the winner, nothing is learned until the game ends, then only the winner\'s 20 moves seen and 1 chosen', blnSame && g_objJChessLearned.intSeen === intCount + 20 && g_objJChessLearned.intAdded === 1 && g_objJChessLearned.intGames === 1);
+	objWork.mode('every');
+	objWork.start();
+	objWork.move(objChess, objChess.moves()[0], { intSide: 1, strMethod: 'tree' });
+	check('watcher: learning from every move, a move is learned as it is made', g_objJChessLearned.intSeen === intCount + 40 && g_objJChessLearned.intAdded === 2);
+	arrNames = jchessLearnedImport(jchessLearnedText(jchessLearnedExport()));
+	blnSame = (arrNames !== null && arrNames.length === g_objJChessLearned.intPatterns && jchessLearnedImport('not a file of counts') === null);
+	objWork.load(strFen);
+	check('watcher: what was learned saves to text and reads back; text that is not its file is refused; the supplied counts load back in', blnSame && g_objJChessLearned.intSeen === intCount && jchessLearnedText(jchessLearnedExport()) === strFen);
+	objWork.mode('winner');
+	objWork.reset();
+	objChess.reset();
+
+	// the mate solver
+	objWork = new JChessMate(objChess, 'alphabeta');
+	objChess.fen('r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1');
+	objWork.start({ intPlies: 4 }).step();
+	blnSame = (objWork.state().intMate === 1 && objChess.moveText(objWork.result().intMove) === 'h5f7');
+	objChess.fen('r5rk/5p1p/5R2/4B3/8/8/7P/7K w - - 0 1');
+	strFen = objChess.fen();
+	objWork.start({ intPlies: 4 }).step();
+	blnSame = blnSame && (objWork.state().intMate === 3 && objChess.moveText(objWork.result().intMove) === 'f6a6' && objChess.fen() === strFen);
+	check('mate: a mate in 1 and a mate in 3 by checks are found, the position left as it was', blnSame);
+	objChess.reset();
+	objWork.start({ intPlies: 4 }).step();
+	objCollapse = jchessMethodFind('alphabeta').create(objChess);
+	objCollapse.start({ intPlies: 4 }).step();
+	check('mate: with no mate in reach the move is alpha-beta\'s', objWork.state().intMate === 0 && objWork.result().intMove === objCollapse.result().intMove);
 
 	arrNames = ['tree', 'cause', 'alphabeta', 'collapse'];
 	if (strOnly_a !== undefined && strOnly_a.indexOf('+') > 0)

@@ -59,6 +59,9 @@ async function run()
 	var objPage = await objBrowser.newPage({ viewport: { width: 1920, height: 1080 } });
 	var objBox;
 	var strLog;
+	var strWatch;
+	var objDownloadWait;
+	var objDownload;
 
 	objPage.on('pageerror', function(objError_a) { arrErrors.push('pageerror: ' + objError_a.message); });
 	objPage.on('console', function(objMessage_a) { if (objMessage_a.type() === 'error') { arrErrors.push('console: ' + objMessage_a.text()); } });
@@ -180,6 +183,96 @@ async function run()
 	await objPage.click('#jchessgame .geAuto');
 	await objPage.waitForTimeout(3000);
 	await objPage.selectOption('#jchessgame .geGuard', '1');
+
+	// the learned player against the mate solver, then the wave parted by learned weight for a move
+	await objPage.click('#jchessgame .geNew');
+	await objPage.selectOption('#jchessgame .geWhite', 'learned');
+	await objPage.selectOption('#jchessgame .geBlack', 'mate');
+	await objPage.selectOption('#jchessgame .gePace', 'watch');
+	await playWhite(objPage);
+	await objPage.click('#jchessgame .geAuto');
+	await objPage.waitForFunction(function()
+	{
+		var strLog = document.querySelector('#jchessgame .geLog').textContent;
+
+		return strLog.split(': pattern ').length > 4 && strLog.indexOf('handed to alpha-beta') >= 0;
+	}, null, { timeout: 60000 });
+	await objPage.click('#jchessgame .geAuto');
+	await objPage.waitForTimeout(1500);
+	await objPage.screenshot({ path: objPath.join(strOut, 'gui-19-learned.png') });
+	await objPage.click('#jchessgame .geNew');
+	await objPage.selectOption('#jchessgame .geWhite', 'wave-learned');
+	await objPage.selectOption('#jchessgame .geBlack', 'collapse-learned');
+	await playWhite(objPage);
+	await objPage.click('#jchessgame .geAuto');
+	await objPage.waitForFunction(function()
+	{
+		return document.querySelector('#jchessgame .geLog').textContent.split('check of ').length > 3;
+	}, null, { timeout: 120000 });
+	await objPage.screenshot({ path: objPath.join(strOut, 'gui-20-wave-learned.png') });
+	await objPage.click('#jchessgame .geAuto');
+	await objPage.waitForTimeout(3000);
+
+	// a match of a number of games typed in: 14, which goes past the 6 listed openings to made ones
+	await objPage.click('#jchessgame .geNew');
+	await objPage.selectOption('#jchessgame .geWhite', 'learned');
+	await objPage.selectOption('#jchessgame .geBlack', 'learned');
+	await objPage.selectOption('#jchessgame .gePace', 'full');
+	await objPage.fill('#jchessgame .geGames', '14');
+	await objPage.click('#jchessgame .geMatch');
+	await objPage.waitForTimeout(300);
+	strLog = await objPage.textContent('#jchessgame .geLog');
+	if (strLog.indexOf('14 games from 7 openings') < 0)
+	{
+		arrErrors.push('the match did not take the number of games typed in');
+	}
+	await objPage.waitForFunction(function()
+	{
+		return document.querySelector('#jchessgame .geLog').textContent.indexOf('match game 14 of 14: ') >= 0 && document.querySelector('#jchessgame .geMatch').textContent === 'Match';
+	}, null, { timeout: 300000 });
+	await objPage.screenshot({ path: objPath.join(strOut, 'gui-21-games.png') });
+	await objPage.fill('#jchessgame .geGames', '12');
+
+	// the learned weight watching: it learns from a game it is not in, keeps it over a reload, saves, loads
+	await objPage.click('#jchessgame .geNew');
+	await objPage.click('#jchessgame .geWatchReset');
+	await objPage.selectOption('#jchessgame .geWatchMode', 'every');
+	await objPage.selectOption('#jchessgame .geWhite', 'tree');
+	await objPage.selectOption('#jchessgame .geBlack', 'alphabeta');
+	await objPage.selectOption('#jchessgame .gePlies', '2');
+	await objPage.selectOption('#jchessgame .gePace', 'full');
+	await playWhite(objPage);
+	await objPage.click('#jchessgame .geAuto');
+	await objPage.waitForFunction(function()
+	{
+		return parseInt(document.querySelector('#jchessgame .geWatchStatus').textContent.split('; ')[1], 10) >= 6;
+	}, null, { timeout: 60000 });
+	await objPage.click('#jchessgame .geAuto');
+	await objPage.waitForTimeout(800);
+	strWatch = await objPage.textContent('#jchessgame .geWatchStatus');
+	await objPage.screenshot({ path: objPath.join(strOut, 'gui-22-watcher.png') });
+	objDownloadWait = objPage.waitForEvent('download');
+	await objPage.click('#jchessgame .geWatchSave');
+	objDownload = await objDownloadWait;
+	await objDownload.saveAs(objPath.join(strOut, 'saved-' + objDownload.suggestedFilename()));
+	await objPage.reload();
+	await objPage.waitForTimeout(1500);
+	if ((await objPage.textContent('#jchessgame .geWatchStatus')) !== strWatch || (await objPage.inputValue('#jchessgame .geWatchMode')) !== 'every')
+	{
+		arrErrors.push('what the watcher learned was not kept over a reload: ' + strWatch + ' / ' + (await objPage.textContent('#jchessgame .geWatchStatus')));
+	}
+	await objPage.click('#jchessgame .geWatchReset');
+	if ((await objPage.textContent('#jchessgame .geWatchStatus')).indexOf('; 0 positions learned here') < 0)
+	{
+		arrErrors.push('As supplied did not put the watcher back');
+	}
+	await objPage.setInputFiles('#jchessgame .geWatchFile', objPath.join(strOut, 'saved-' + objDownload.suggestedFilename()));
+	await objPage.waitForTimeout(1500);
+	if ((await objPage.textContent('#jchessgame .geWatchStatus')).split(';')[0] !== strWatch.split(';')[0] || objDownload.suggestedFilename() !== 'jchesslearneddata.js')
+	{
+		arrErrors.push('the saved file did not load back to the same counts');
+	}
+	await objPage.click('#jchessgame .geWatchReset');
 
 	// two of the faces variants against each other
 	await objPage.click('#jchessgame .geNew');

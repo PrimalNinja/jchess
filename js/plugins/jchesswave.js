@@ -30,9 +30,12 @@
 // It uses only the engine's public members. Needs jchess.js and jchessmethods.js loaded first.
 // © 2026 Cyborg Unicorn Pty Ltd
 
-function JChessWave(objChess_a)
+// objWeigher_a, optional: something with infinitesimal(base, code) for a move of the side to move. When
+// given, equal trits at the root are parted by it in place of by the quick value of the move.
+function JChessWave(objChess_a, objWeigher_a)
 {
 	var m_objChess = objChess_a;
+	var m_objWeigher = objWeigher_a || null;
 	var m_intBytesEach = 82;		// what one nonoid takes in the arrays below
 	var m_intFree = 0;				// states
 	var m_intNew = 1;
@@ -297,7 +300,11 @@ function JChessWave(objChess_a)
 						intD = m_arrChild[intC * 9 + intLevelD];
 						if (intD >= 0)
 						{
-							objMove = { intCode: m_arrMove[intD], intNode: intD, strText: m_objChess.moveText(m_arrMove[intD]), intTrit: (m_arrStatus[intD] === m_intDone) ? (2 - m_arrValue[intD]) : -1, intQuick: 0 };
+							objMove = { intCode: m_arrMove[intD], intNode: intD, strText: m_objChess.moveText(m_arrMove[intD]), intTrit: (m_arrStatus[intD] === m_intDone) ? (2 - m_arrValue[intD]) : -1, intQuick: 0, objWorth: null };
+							if (m_objWeigher !== null)
+							{
+								objMove.objWorth = m_objWeigher.infinitesimal(objMove.intTrit, objMove.intCode);
+							}
 							m_objChess.push(objMove.intCode);
 							objMove.intQuick = -quiet(-m_intInfinity, m_intInfinity, 1, m_intQuietDepth);
 							m_objChess.pop();
@@ -310,7 +317,7 @@ function JChessWave(objChess_a)
 		// equal trits are parted by the quick value of the move, as the other nonoid methods do by their order
 		objState.arrMoves.sort(function(objA_a, objB_a)
 		{
-			return (objB_a.intTrit - objA_a.intTrit) || (objB_a.intQuick - objA_a.intQuick) || (objA_a.intCode - objB_a.intCode);
+			return (m_objWeigher !== null) ? ((objB_a.objWorth.compare(objA_a.objWorth)) || (objA_a.intCode - objB_a.intCode)) : ((objB_a.intTrit - objA_a.intTrit) || (objB_a.intQuick - objA_a.intQuick) || (objA_a.intCode - objB_a.intCode));
 		});
 		objState.blnDone = true;
 		if (objState.arrMoves.length > 0)
@@ -839,12 +846,12 @@ function JChessWave(objChess_a)
 	this.html = function()
 	{
 		var objState = m_objState;
-		var strHtml = '<table class="gsTable"><tr><th class="gsCell">my move</th><th class="gsCell">settled as</th><th class="gsCell">quick value</th></tr>';
+		var strHtml = '<table class="gsTable"><tr><th class="gsCell">my move</th><th class="gsCell">settled as</th><th class="gsCell">' + ((m_objWeigher !== null) ? 'worth (trit...nudges)' : 'quick value') + '</th></tr>';
 		var intMove;
 
 		for (intMove = 0; intMove < objState.arrMoves.length && intMove < 6; intMove++)
 		{
-			strHtml += '<tr><td class="gsCell">' + objState.arrMoves[intMove].strText + ((intMove === 0) ? ' *' : '') + '</td><td class="gsCell">' + ((objState.arrMoves[intMove].intTrit >= 0) ? m_arrNames[objState.arrMoves[intMove].intTrit] : 'not needed') + '</td><td class="gsCell">' + objState.arrMoves[intMove].intQuick + '</td></tr>';
+			strHtml += '<tr><td class="gsCell">' + objState.arrMoves[intMove].strText + ((intMove === 0) ? ' *' : '') + '</td><td class="gsCell">' + ((objState.arrMoves[intMove].intTrit >= 0) ? m_arrNames[objState.arrMoves[intMove].intTrit] : 'not needed') + '</td><td class="gsCell">' + ((objState.arrMoves[intMove].objWorth !== null) ? objState.arrMoves[intMove].objWorth.toString() : objState.arrMoves[intMove].intQuick) + '</td></tr>';
 		}
 		strHtml += '</table>';
 		strHtml += '<div class="gsLevelLine">' + objState.intTicks + ' ticks, ' + objState.intSteps + ' steps: ' + (objState.intSteps / Math.max(1, objState.intTicks)).toFixed(0) + ' nonoids at once on average, ' + objState.intPeak + ' at most. One thread takes the steps; a parallel machine takes the ticks.</div>';

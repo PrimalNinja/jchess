@@ -8,7 +8,7 @@
 var objFs = require('fs');
 var objPath = require('path');
 var objVm = require('vm');
-var arrFiles = [['..', '..', 'js', 'jchess.js'], ['..', '..', 'js', 'poc4.js'], ['..', '..', 'js', 'jchesscause.js'], ['..', '..', 'js', 'jchessmethods.js'], ['..', '..', 'js', 'plugins', 'jchessalphabeta.js'], ['..', '..', 'js', 'plugins', 'jchesscollapse.js'], ['..', '..', 'js', 'plugins', 'jchessfaces.js'], ['..', '..', 'js', 'plugins', 'jchesswave.js'], ['matchtest.js']];
+var arrFiles = [['..', '..', 'js', 'jchess.js'], ['..', '..', 'js', 'poc4.js'], ['..', '..', 'js', 'jchesscause.js'], ['..', '..', 'js', 'jchessmethods.js'], ['..', '..', 'js', 'plugins', 'jchessalphabeta.js'], ['..', '..', 'js', 'plugins', 'jchesscollapse.js'], ['..', '..', 'js', 'plugins', 'jchessfaces.js'], ['..', '..', 'js', 'plugins', 'jchesswave.js'], ['..', '..', 'js', 'jneuralnetwork.js'], ['..', '..', 'js', 'plugins', 'jchesslearneddata.js'], ['..', '..', 'js', 'plugins', 'jchesslearned.js'], ['..', '..', 'js', 'plugins', 'jchessmate.js'], ['matchtest.js']];
 var intFile;
 var fnLog = console.log;
 

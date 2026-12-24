@@ -10,9 +10,12 @@
 // It uses only the engine's public members. Needs jchess.js and jchessmethods.js loaded first.
 // © 2026 Cyborg Unicorn Pty Ltd
 
-function JChessCollapse(objChess_a)
+// objWeigher_a, optional: something with weight(code), 0 to 1, for a move of the side to move. When given,
+// the 9 at each level are the 9 heaviest by it in place of the 9 that leave the best position.
+function JChessCollapse(objChess_a, objWeigher_a)
 {
 	var m_objChess = objChess_a;
+	var m_objWeigher = objWeigher_a || null;
 	var m_intUnknown = 3;			// a cell not yet measured
 	var m_intAbsent = 4;			// a cell with no move behind it
 	var m_intUnneeded = 5;			// a cell that a collapse made unneeded
@@ -54,10 +57,15 @@ function JChessCollapse(objChess_a)
 		var arrResult = [];
 		var intMove;
 		var intCode;
+		var numWeight = 0;
 
 		for (intMove = 0; intMove < intCount; intMove++)
 		{
 			intCode = arrMoves[intMove];
+			if (m_objWeigher !== null)
+			{
+				numWeight = m_objWeigher.weight(intCode);
+			}
 			m_objChess.push(intCode);
 			if (m_objChess.safe())
 			{
@@ -65,6 +73,10 @@ function JChessCollapse(objChess_a)
 				if (m_objChess.check() && !replies(intPly_a + 1))
 				{
 					arrResult.push({ intCode: intCode, strText: '', intOrder: m_intInfinity });
+				}
+				else if (m_objWeigher !== null)
+				{
+					arrResult.push({ intCode: intCode, strText: '', intOrder: Math.round(numWeight * 1000000) });
 				}
 				else
 				{

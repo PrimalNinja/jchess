@@ -20,7 +20,7 @@
 //                html()                       the method's numbers, for the bottom left
 //                draw(objContext, intWidth, intHeight)   its picture, for the top right
 
-var g_objJChessMethods = { arrMethods: [] };
+var g_objJChessMethods = { arrMethods: [], arrWatchers: [] };
 
 // the method of a name, or null
 function jchessMethodFind(strName_a)
@@ -40,6 +40,37 @@ function jchessMethodFind(strName_a)
 }
 
 // add a method to the list; one of the same name is replaced
+// A watcher is told about every game played on the page, whoever plays it, and may learn from it. It need not
+// be one of the players. jchessWatcherRegister() takes an object with strName and strTitle and any of:
+//   arrModes             [{ strName, strTitle }], shown as a select; mode(strName) sets one, mode() gives the one set
+//   start()              a game begins, or the position was set afresh
+//   move(objChess, intCode, objInfo)   a move is about to be made: the engine is at the position before it;
+//                        objInfo is { intSide: 0 white 1 black, strMethod: the method's name or 'person' }
+//   back(intMoves)       that many moves were taken back
+//   end(strResult)       the game ended: 'white', 'black' or 'draw'
+//   status()             a line of text for the page
+//   save()               { strName, strText }: a file for the person to keep
+//   load(strText)        a file given back; returns true when taken
+//   reset()              back to how it was supplied
+// The same name again replaces the earlier one.
+function jchessWatcherRegister(objWatcher_a)
+{
+	var arrWatchers = g_objJChessMethods.arrWatchers;
+	var intAt = arrWatchers.length;
+	var intWatcher;
+
+	for (intWatcher = 0; intWatcher < arrWatchers.length; intWatcher++)
+	{
+		if (arrWatchers[intWatcher].strName === objWatcher_a.strName)
+		{
+			intAt = intWatcher;
+		}
+	}
+	arrWatchers[intAt] = objWatcher_a;
+
+	return objWatcher_a;
+}
+
 function jchessMethodRegister(objMethod_a)
 {
 	var intFound = -1;

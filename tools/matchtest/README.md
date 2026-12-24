@@ -17,6 +17,13 @@ The test for the method list (`js/jchessmethods.js`), the alpha-beta plugin
 - the wave: finds both mates; from the start its steps are the sum of its ticks' widths and the position
   is left as it was; over 6 moves on one board the nonoids under the move played are carried over each
   time and the choice is the same as from a cold start
+- the learned weight: every count trained into the JNeuralNetwork reads back from its weights as given; a
+  never seen pattern is answered with one the network has; as an infinitesimal a higher trit outranks any
+  weight; the three methods using it give legal moves
+- the watcher: learning from the winner nothing is learned until the game ends and then only the winner's
+  moves; learning from every move a move is learned as made; what was learned saves to text, reads back,
+  and other text is refused
+- the mate solver: a mate in 1 and a mate in 3 by checks are found; with none in reach the move is alpha-beta's
 - each pair of methods plays a number of games from 6 openings, each opening twice with the colours
   changed over (reported with the nodes a move each spent, not judged: the check is that every game
   ended). Full tree at 3 plies, alpha-beta at 4 plies with captures played out, the predictor and the

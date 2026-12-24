@@ -164,7 +164,7 @@ lines to the console. I left that as it was.
 
 A method is a way of choosing a move. `js/jchessmethods.js` keeps them in one list, so each side can be
 given any method and any two can play each other. Four are on the list, then the 8 variants of the
-nonoid faces and the nonoid wave:
+nonoid faces, the nonoid wave, the three learned methods and the mate solver:
 
 | Name | Title | What it is |
 |---|---|---|
@@ -323,6 +323,105 @@ Results at 16 MB, 8 games a pair:
 Its predictions, over those games: the reply was one looked at in 745 of 745; the position then stood
 where the wave said or better in 731, worse in 14. The collapse in the same games: worse in 43 of 259.
 
+### The learned weight: JNeuralNetwork
+
+`js/jneuralnetwork.js` is JNeuralNetwork with its Infinitesimal, as supplied, with one change marked in
+the file: its test run at the end only happens where `api` exists, so the file can be loaded here.
+`js/plugins/jchesslearned.js` uses it to give every move a weight learned from games.
+
+A move is described from the board, with no searching, by five properties: the piece, the capture nonoid
+cell (0 to 26), whether it gives check, how far up the board it lands (4 zones), and whether it leaves the
+first two ranks. Together they are its pattern, written `knight|0|0|1|1`.
+
+`tools/learn` plays alpha-beta against itself and counts, for each pattern, how often a move of that
+pattern was there to be played and how often it was the one played. The counts are in
+`js/plugins/jchesslearneddata.js` (448 patterns from 4,641 positions, 129,273 moves). When first needed
+they are trained into one JNeuralNetwork, a record a move, so every count is a weight of infinitesimal
+nudges; that takes about 0.8 s once.
+
+The weight of a move is chosen out of seen for its pattern, steadied toward the average for patterns seen
+few times: (chosen + average x 20) / (seen + 20). A pattern never seen is given to the network's `query`,
+which answers with the nearest pattern it has; that one's counts are used at half strength.
+
+Three methods use it:
+
+| Name | What it does |
+|---|---|
+| `learned` | plays the heaviest move; nothing is looked ahead |
+| `collapse-learned` | the collapse with the 9 at each level picked by weight in place of by value |
+| `wave-learned` | the wave with equal trits at the root parted by weight: each move's worth is an Infinitesimal, the trit its base and the weight its nudges, so the weight parts equal trits and can never outweigh one |
+
+The collapse and the wave take the weigher as an optional second argument; without it they are as before.
+
+Learning from the games played. The plugin also registers a watcher (see Watchers), which is told of
+every move of every game on the page, whoever plays it: a person, any method, both sides of Engine plays
+both, every game of a match, and the learned methods' own games. It need not be one of the players. Each
+position watched is trained into the same JNeuralNetwork by its `train()`, a record for each legal move,
+so the weights are nudged as they would have been had the game been among the training games, and the
+learned methods use the weights as they then stand. Its controls are on the page:
+
+- learns: off; from the winner (both sides in a draw), learned when the game ends; or from every move as
+  it is made. From the winner is how it starts.
+- Save: the counts as they now stand, as a `jchesslearneddata.js` to download. Put in `js/plugins/` it
+  becomes what the project is supplied with.
+- Load: such a file read back in, replacing what is there.
+- As supplied: forgets what was learned here and goes back to the supplied file.
+- the line after them: patterns, moves, and how many positions and games were learned here.
+
+What is learned is also kept by the browser, so it is there when the page is next opened. Learning from
+every move includes moves that lost, and a method learning from its own moves that way strengthens
+whatever it already does; from the winner avoids both. A move taken back stays learned in the every-move
+way.
+
+Results at fixed depth (12 games a pair; pairs with the wave 8, wave against wave 4):
+
+| Pair | Won by first | Drawn | Won by second |
+|---|---|---|---|
+| full tree, learned | 9 | 3 | 0 |
+| collapse, learned | 7 | 2 | 3 |
+| collapse, collapse-learned | 7 | 5 | 0 |
+| full tree, collapse-learned | 7 | 5 | 0 |
+| alpha-beta, collapse-learned | 11 | 1 | 0 |
+| wave, wave-learned | 1 | 2 | 1 |
+| alpha-beta, wave-learned | 8 | 0 | 0 |
+
+The learned player looks no moves ahead and uses 21 nodes a move; it still took 3 games of 12 from the
+collapse. Used inside the other methods it did not help: the collapse picked by weight plays worse than
+the collapse picked by value, though the reply really played was among its 9 more often (63% against 54%
+in the same games), and the wave parted by weight is level with the wave. The five properties are too
+coarse: from the start position all four knight moves have the same pattern and so the same weight.
+
+### The mate solver
+
+`js/plugins/jchessmate.js`, on the list as `mate`. "Is there a forced mate in N" is to chess what a grid
+is to the sudoku solver in JMaths: one definite answer, found by a depth-first search with backtracking,
+and "there is none" ends as cleanly. For the side to move it looks for a mate in 1, then 2, trying every
+move of both sides, then a mate in 3 and 4 where each of its own moves gives check (every reply is still
+tried). A mate found is played with the line as its proof. With none in reach the move is handed to
+alpha-beta, so it can play whole games.
+
+Against alpha-beta at the same depth, 12 games: 4 won, 4 drawn, 4 lost. It changes nothing measurable at
+this level: alpha-beta already sees the mates within its depth, and longer ones by checks seldom came up.
+
+### Watchers
+
+A watcher is told about every game on the page and may learn from it; it is not a player. A plugin
+registers one with `jchessWatcherRegister()`, giving `strName`, `strTitle` and any of:
+
+| Member | When |
+|---|---|
+| `start()` | a game begins, or the position was set afresh |
+| `move(objChess, intCode, objInfo)` | a move is about to be made; the engine is at the position before it; `objInfo` is `{ intSide, strMethod }`, the method's name or `person` |
+| `back(intMoves)` | that many moves were taken back |
+| `end(strResult)` | the game ended: `white`, `black` or `draw` |
+| `arrModes`, `mode(strName)` | ways it can be set, shown as a select; `mode()` gives the one set |
+| `status()` | a line of text shown on the page |
+| `save()` | `{ strName, strText }`, a file for the person to keep |
+| `load(strText)` | such a file given back; true when taken |
+| `reset()` | back to how it was supplied |
+
+The page makes each watcher's controls from what it has.
+
 ### Writing a plugin
 
 A plugin is one script, loaded after `jchessmethods.js`, that calls `jchessMethodRegister()`:
@@ -369,8 +468,10 @@ A plugin uses the engine's public members. For a search of its own the fast ones
 
 ### Matches
 
-On the page: choose "white by" and "black by", then Engine plays both for one game, or Match for 12
-games from 6 openings, each opening twice with the colours changed over. The methods have no randomness,
+On the page: choose "white by" and "black by", then Engine plays both for one game, or Match for the
+number of games in the games box (12 unless changed, 1 to 1000), each opening played twice with the
+colours changed over. The first 6 openings are listed ones; past 12 games the openings are made from the
+start by 4 moves picked by a seeded generator, so they are the same every time. The methods have no randomness,
 so the openings are what make the games differ. A game is drawn by stalemate, by the same position three
 times, or at 400 plies (the page's rules; the engine itself knows no draw but stalemate).
 
@@ -457,7 +558,7 @@ outlook), the predictions on the stack and how many replies were the one expecte
 candidates, each plane as it fills, the cause strengths, the order pairs, the line chosen and the check
 of each reply against the prediction.
 
-Controls: New, Take back, Swap sides, Engine plays both, Match, white by and black by (the method each
+Controls: New, Take back, Swap sides, Engine plays both, Match, games (how many a match is), white by and black by (the method each
 side moves by), reader (careful or expect, for the predictor), plies (1 to 6), guard in megabytes, pace
 (slow, watch, full speed: how much of each moment the search gets, so it can be watched), verdict cut,
 shuffle order. `g_objJChessGame.fen('...')` in the console sets a position.
@@ -497,9 +598,14 @@ shuffle order. `g_objJChessGame.fen('...')` in the console sets a position.
 - `js/plugins/jchesscollapse.js` - the nonoid collapse plugin
 - `js/plugins/jchessfaces.js` - the nonoid faces plugin: 8 variants
 - `js/plugins/jchesswave.js` - the nonoid wave plugin: the parallel design pretended
+- `js/jneuralnetwork.js` - JNeuralNetwork and Infinitesimal, as supplied, one marked change
+- `js/plugins/jchesslearned.js` - the learned weight: the player, and the collapse and wave using it
+- `js/plugins/jchesslearneddata.js` - the counts it learned, made by tools/learn
+- `js/plugins/jchessmate.js` - the mate solver plugin
 - `js/jchessgame.js` - JChessGame, the page; needs all of the above
 - `css/jchessgame.css` - the page's styles, every selector under the root id and a `gs` class
 - `tools/jchesstest/` - the engine's regression test (see its README)
 - `tools/causetest/` - the predictor's and the library extensions' test (see its README)
 - `tools/matchtest/` - the method list's and the alpha-beta plugin's test, and matches without the page (see its README)
+- `tools/learn/` - makes the learned plugin's counts from alpha-beta's games (see its README)
 - `tools/guitest/` - the page's browser test (see its README)

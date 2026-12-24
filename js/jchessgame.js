@@ -144,6 +144,10 @@ function JChessGame(strRoot_a)
 			addLog('400 plies: called a draw');
 		}
 		m_blnOver = blnOver;
+		if (blnOver)
+		{
+			watchersTell('end', strResult);
+		}
 		setStatus();
 		redraw();
 		if (!blnOver && m_objChess.side() !== m_intHuman)
@@ -168,6 +172,7 @@ function JChessGame(strRoot_a)
 		strHtml += '<button class="gsButton geSwap">Swap sides</button>';
 		strHtml += '<button class="gsButton geAuto">Engine plays both</button>';
 		strHtml += '<button class="gsButton geMatch">Match</button>';
+		strHtml += '<label class="gsLabel">games <input class="gsInput geGames" type="number" min="1" max="1000" step="1" value="12"></label>';
 		strHtml += '<label class="gsLabel">white by <select class="gsSelect geWhite">' + methodOptions() + '</select></label>';
 		strHtml += '<label class="gsLabel">black by <select class="gsSelect geBlack">' + methodOptions() + '</select></label>';
 		strHtml += '<label class="gsLabel">reader <select class="gsSelect geReader"><option value="careful" selected>careful</option><option value="expect">expect</option></select></label>';
@@ -176,6 +181,7 @@ function JChessGame(strRoot_a)
 		strHtml += '<label class="gsLabel">pace <select class="gsSelect gePace"><option value="slow">slow</option><option value="watch" selected>watch</option><option value="full">full speed</option></select></label>';
 		strHtml += '<label class="gsLabel"><input type="checkbox" class="geCut"> verdict cut</label>';
 		strHtml += '<label class="gsLabel"><input type="checkbox" class="geShuffle"> shuffle order</label>';
+		strHtml += watcherControls();
 		strHtml += '</div>';
 		strHtml += '<div class="gsRow">';
 		strHtml += '<div class="gsColumn geBoardColumn"><canvas class="gsBoard geBoard"></canvas>';
@@ -1339,7 +1345,36 @@ function JChessGame(strRoot_a)
 		element('.geWhite').value = blnAWhite ? m_objMatch.strA : m_objMatch.strB;
 		element('.geBlack').value = blnAWhite ? m_objMatch.strB : m_objMatch.strA;
 		m_intHuman = -1;
-		m_objGame.fen(m_arrOpenings[Math.floor(m_objMatch.intGame / 2) % m_arrOpenings.length], true);
+		m_objGame.fen(matchOpening(Math.floor(m_objMatch.intGame / 2)), true);
+	}
+
+	// the opening for a pair of games: the listed ones first, then as many more as are asked for, each made
+	// from the start by 4 moves picked by a seeded generator, so opening 7 is the same every time
+	function matchOpening(intOpening_a)
+	{
+		var strFen = '';
+		var objChess;
+		var arrMoves;
+		var intSeed = intOpening_a * 7919 + 17;
+		var intPly;
+
+		if (intOpening_a < m_arrOpenings.length)
+		{
+			strFen = m_arrOpenings[intOpening_a];
+		}
+		else
+		{
+			objChess = new JChess();
+			for (intPly = 0; intPly < 4; intPly++)
+			{
+				arrMoves = objChess.moves();
+				intSeed = (intSeed * 1103515245 + 12345) % 2147483648;
+				objChess.make(arrMoves[Math.floor(intSeed / 65536) % arrMoves.length]);
+			}
+			strFen = objChess.fen();
+		}
+
+		return strFen;
 	}
 
 	// a game of the match has ended: 'white', 'black' or 'draw'
@@ -1471,9 +1506,9 @@ function JChessGame(strRoot_a)
 		}
 		else
 		{
-			m_objMatch = { strA: element('.geWhite').value, strB: element('.geBlack').value, intGame: 0, intGames: 12, arrScore: [0, 0, 0] };
+			m_objMatch = { strA: element('.geWhite').value, strB: element('.geBlack').value, intGame: 0, intGames: Math.max(1, Math.min(1000, parseInt(element('.geGames').value, 10) || 12)), arrScore: [0, 0, 0] };
 			m_arrLog = [];
-			addLog('match: ' + methodTitle(m_objMatch.strA) + ' against ' + methodTitle(m_objMatch.strB) + ', 12 games from 6 openings, colours changed over each game');
+			addLog('match: ' + methodTitle(m_objMatch.strA) + ' against ' + methodTitle(m_objMatch.strB) + ', ' + m_objMatch.intGames + ' game' + ((m_objMatch.intGames === 1) ? '' : 's') + ' from ' + Math.ceil(m_objMatch.intGames / 2) + ' opening' + ((m_objMatch.intGames <= 2) ? '' : 's') + ', colours changed over each game');
 			matchGame();
 		}
 	}
@@ -1618,6 +1653,7 @@ function JChessGame(strRoot_a)
 		m_objMatch = null;
 		if (m_intTaken >= intBack)
 		{
+			watchersTell('back', intBack);
 			while (intBack > 0)
 			{
 				m_arrKeys.pop();
@@ -1699,6 +1735,7 @@ function JChessGame(strRoot_a)
 		}
 		m_objPredicted = m_objNextPredicted;
 		m_objNextPredicted = null;
+		watchersTell('move', objMove_a.intCode);
 		m_objChess.make(objMove_a.intCode);
 		m_arrKeys.push(positionKey());
 		m_blnAtRoot = false;
@@ -1854,6 +1891,8 @@ function JChessGame(strRoot_a)
 
 	function setStatus()
 	{
+		var intWatcher;
+		var objSpan;
 		var strText;
 
 		if (m_blnThinking)
@@ -1881,6 +1920,14 @@ function JChessGame(strRoot_a)
 			strText = 'match game ' + (m_objMatch.intGame + 1) + ' of ' + m_objMatch.intGames + ' - ' + methodTitle(m_objMatch.strA) + ' ' + m_objMatch.arrScore[0] + ', ' + methodTitle(m_objMatch.strB) + ' ' + m_objMatch.arrScore[1] + ', drawn ' + m_objMatch.arrScore[2] + ' - ' + strText;
 		}
 		element('.geStatus').textContent = strText;
+		for (intWatcher = 0; intWatcher < g_objJChessMethods.arrWatchers.length; intWatcher++)
+		{
+			objSpan = document.querySelector('#' + m_strRoot + ' .geWatcher[data-watcher="' + intWatcher + '"] .geWatchStatus');
+			if (objSpan !== null && g_objJChessMethods.arrWatchers[intWatcher].status !== undefined)
+			{
+				objSpan.textContent = g_objJChessMethods.arrWatchers[intWatcher].status();
+			}
+		}
 		element('.geMatch').textContent = (m_objMatch !== null) ? 'Stop match' : 'Match';
 		element('.geAuto').textContent = (m_intHuman < 0) ? 'Stop engine play' : 'Engine plays both';
 	}
@@ -2111,6 +2158,118 @@ function JChessGame(strRoot_a)
 		m_intTimer = window.setTimeout(tick, 0);
 	}
 
+	// each watcher's controls: how it learns, its file to save and load, back to as supplied, and its line
+	function watcherControls()
+	{
+		var arrWatchers = g_objJChessMethods.arrWatchers;
+		var strHtml = '';
+		var intWatcher;
+		var intMode;
+		var objWatcher;
+
+		for (intWatcher = 0; intWatcher < arrWatchers.length; intWatcher++)
+		{
+			objWatcher = arrWatchers[intWatcher];
+			strHtml += '<span class="gsWatcher geWatcher" data-watcher="' + intWatcher + '"><span class="gsLabel">' + objWatcher.strTitle + ':&nbsp;</span>';
+			if (objWatcher.arrModes !== undefined && objWatcher.mode !== undefined)
+			{
+				strHtml += '<label class="gsLabel">learns <select class="gsSelect geWatchMode">';
+				for (intMode = 0; intMode < objWatcher.arrModes.length; intMode++)
+				{
+					strHtml += '<option value="' + objWatcher.arrModes[intMode].strName + '"' + ((objWatcher.arrModes[intMode].strName === objWatcher.mode()) ? ' selected' : '') + '>' + objWatcher.arrModes[intMode].strTitle + '</option>';
+				}
+				strHtml += '</select></label>';
+			}
+			strHtml += (objWatcher.save !== undefined) ? '<button class="gsButton geWatchSave">Save</button>' : '';
+			strHtml += (objWatcher.load !== undefined) ? '<button class="gsButton geWatchLoad">Load</button><input type="file" class="geWatchFile" style="display:none">' : '';
+			strHtml += (objWatcher.reset !== undefined) ? '<button class="gsButton geWatchReset">As supplied</button>' : '';
+			strHtml += '&nbsp;<span class="gsLabel geWatchStatus"></span></span>';
+		}
+
+		return strHtml;
+	}
+
+	// a click or a change inside a watcher's controls
+	function watcherEvent(objEvent_a)
+	{
+		var objTarget = objEvent_a.target;
+		var objGroup = objTarget.closest ? objTarget.closest('.geWatcher') : null;
+		var objWatcher = (objGroup !== null) ? g_objJChessMethods.arrWatchers[parseInt(objGroup.getAttribute('data-watcher'), 10)] : null;
+		var objSaved;
+		var objLink;
+		var objReader;
+
+		if (objWatcher !== null && objWatcher !== undefined)
+		{
+			if (objEvent_a.type === 'change' && objTarget.classList.contains('geWatchMode'))
+			{
+				objWatcher.mode(objTarget.value);
+				addLog(objWatcher.strTitle + ' learns: ' + objTarget.options[objTarget.selectedIndex].text);
+			}
+			else if (objEvent_a.type === 'click' && objTarget.classList.contains('geWatchSave'))
+			{
+				objSaved = objWatcher.save();
+				objLink = document.createElement('a');
+				objLink.href = URL.createObjectURL(new Blob([objSaved.strText], { type: 'text/javascript' }));
+				objLink.download = objSaved.strName;
+				document.body.appendChild(objLink);
+				objLink.click();
+				document.body.removeChild(objLink);
+				addLog(objWatcher.strTitle + ' saved as ' + objSaved.strName);
+			}
+			else if (objEvent_a.type === 'click' && objTarget.classList.contains('geWatchLoad'))
+			{
+				objGroup.querySelector('.geWatchFile').click();
+			}
+			else if (objEvent_a.type === 'change' && objTarget.classList.contains('geWatchFile') && objTarget.files.length > 0)
+			{
+				objReader = new FileReader();
+				objReader.onload = function()
+				{
+					addLog(objWatcher.strTitle + (objWatcher.load(String(objReader.result)) ? ' loaded from ' : ' NOT loaded, not one of its files: ') + objTarget.files[0].name);
+					objTarget.value = '';
+					setStatus();
+					redraw();
+				};
+				objReader.readAsText(objTarget.files[0]);
+			}
+			else if (objEvent_a.type === 'click' && objTarget.classList.contains('geWatchReset'))
+			{
+				objWatcher.reset();
+				if (objGroup.querySelector('.geWatchMode') !== null)
+				{
+					objGroup.querySelector('.geWatchMode').value = objWatcher.mode();
+				}
+				addLog(objWatcher.strTitle + ' is as supplied again');
+			}
+			setStatus();
+			redraw();
+		}
+	}
+
+	// tell every watcher that has the member about something in the game
+	function watchersTell(strWhat_a, varValue_a)
+	{
+		var arrWatchers = g_objJChessMethods.arrWatchers;
+		var intWatcher;
+		var intSide = m_objChess.side();
+
+		for (intWatcher = 0; intWatcher < arrWatchers.length; intWatcher++)
+		{
+			if (arrWatchers[intWatcher][strWhat_a] !== undefined)
+			{
+				if (strWhat_a === 'move')
+				{
+					arrWatchers[intWatcher].move(m_objChess, varValue_a, { intSide: intSide, strMethod: (intSide === m_intHuman) ? 'person' : element((intSide === 0) ? '.geWhite' : '.geBlack').value });
+				}
+				else
+				{
+					arrWatchers[intWatcher][strWhat_a](varValue_a);
+				}
+			}
+		}
+	}
+
 	// set a position (a FEN string) and carry on from it; with nothing given, the position as a FEN string.
 	// blnMatch_a is the match's own use: the log and the sides are kept.
 	this.fen = function(strFen_a, blnMatch_a)
@@ -2124,6 +2283,7 @@ function JChessGame(strRoot_a)
 		else
 		{
 			cancelSearch();
+			watchersTell('start');
 			m_objChess.fen(strFen_a);
 			m_objSearch = null;
 			m_objPeek = null;
@@ -2163,6 +2323,7 @@ function JChessGame(strRoot_a)
 	this.newGame = function()
 	{
 		cancelSearch();
+		watchersTell('start');
 		m_objChess.reset();
 		m_objSearch = null;
 		m_objPeek = null;
@@ -2228,6 +2389,8 @@ function JChessGame(strRoot_a)
 	element('.geSlots').addEventListener('mousemove', onSlotsMove);
 	element('.geNew').addEventListener('click', onNew);
 	element('.geMatch').addEventListener('click', onMatch);
+	document.getElementById(m_strRoot).addEventListener('click', watcherEvent);
+	document.getElementById(m_strRoot).addEventListener('change', watcherEvent);
 	m_objGame = this;
 	element('.geUndo').addEventListener('click', onUndo);
 	element('.geSwap').addEventListener('click', onSwap);
